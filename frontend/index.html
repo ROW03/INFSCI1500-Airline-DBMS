@@ -12,8 +12,8 @@
     .card-header { font-weight: 600; background-color: #fff; border-bottom: 1px solid #e9ecef; }
     .badge-ontime { background-color: #198754; }
     .badge-delayed { background-color: #ffc107; color: #000; }
-    .badge-canceled { background-color: #dc3545; }
-    .badge-full { background-color: #6c757d; }
+    .badge-cancelled { background-color: #dc3545; }
+    .badge-other { background-color: #0d6efd; }
     pre.sql-box { background: #212529; color: #f8f9fa; padding: 12px; border-radius: 6px; font-size: 0.85rem; }
   </style>
 </head>
@@ -66,19 +66,23 @@
           <div class="card-header">Search & Browse Direct Flights (UTC)</div>
           <div class="card-body">
             <form id="searchForm" class="row g-3">
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <label class="form-label">Departure Airport</label>
                 <select id="searchOrigin" class="form-select">
                   <option value="">All Airports</option>
                 </select>
               </div>
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <label class="form-label">Arrival Airport</label>
                 <select id="searchDest" class="form-select">
                   <option value="">All Airports</option>
                 </select>
               </div>
-              <div class="col-md-4 d-flex align-items-end">
+              <div class="col-md-3">
+                <label class="form-label">Departure Date (UTC)</label>
+                <input type="date" id="searchDate" class="form-control" />
+              </div>
+              <div class="col-md-3 d-flex align-items-end">
                 <button type="submit" class="btn btn-primary w-100">Search Flights</button>
               </div>
             </form>
@@ -96,10 +100,10 @@
                   <th>Route</th>
                   <th>Departure (UTC)</th>
                   <th>Arrival (UTC)</th>
-                  <th>Gate</th>
+                  <th>Dep / Arr Gate</th>
                   <th>Status</th>
                   <th>Seats Left</th>
-                  <th>Price</th>
+                  <th>Base Price</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -110,14 +114,14 @@
 
         <!-- Customer Ticket Lookup -->
         <div class="card">
-          <div class="card-header">My Tickets / Look Up Reservation</div>
+          <div class="card-header">My Booking / Look Up Reservation</div>
           <div class="card-body">
             <div class="row g-2 mb-3">
               <div class="col-md-6">
-                <input type="text" id="custLookupCode" class="form-control" placeholder="Enter Confirmation Code (e.g., CNF101)" />
+                <input type="text" id="custLookupCode" maxlength="6" class="form-control text-uppercase" placeholder="Enter 6-Char Confirmation Code (e.g., CNF101)" />
               </div>
               <div class="col-md-3">
-                <button type="button" class="btn btn-outline-primary w-100" onclick="lookupCustomerBooking()">View Ticket</button>
+                <button type="button" class="btn btn-outline-primary w-100" onclick="lookupCustomerBooking()">View Booking</button>
               </div>
             </div>
             <div id="custBookingResult"></div>
@@ -137,6 +141,10 @@
               <div class="card-body">
                 <form id="checkinForm">
                   <div class="mb-3">
+                    <label class="form-label">Active Check-In Agent</label>
+                    <select id="checkinAgentSelect" class="form-select" required></select>
+                  </div>
+                  <div class="mb-3">
                     <label class="form-label">Confirmation Code or Passenger Last Name</label>
                     <input type="text" id="checkinQuery" class="form-control" placeholder="e.g., CNF101 or Smith" required />
                   </div>
@@ -151,16 +159,20 @@
           <!-- Luggage Logging Panel -->
           <div class="col-md-6">
             <div class="card">
-              <div class="card-header">Checked Baggage & Tagging (Max 2 Bags / 50 lbs Limit)</div>
+              <div class="card-header">Checked Baggage & Tagging (Max 2 Bags / 100 lbs Max)</div>
               <div class="card-body">
                 <form id="baggageForm">
-                  <div class="mb-3">
-                    <label class="form-label">Ticket ID</label>
-                    <input type="number" id="bagTicketId" class="form-control" placeholder="e.g., 1" required />
+                  <div class="mb-2">
+                    <label class="form-label">Handled By (Check-In Agent)</label>
+                    <select id="bagAgentSelect" class="form-select" required></select>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label">Ticket ID (Passenger Must Be Checked In)</label>
+                    <input type="number" id="bagTicketId" class="form-control" placeholder="e.g., 2" required />
                   </div>
                   <div class="mb-3">
-                    <label class="form-label">Bag Weight (lbs)</label>
-                    <input type="number" step="0.1" id="bagWeight" class="form-control" placeholder="e.g., 42.5" required />
+                    <label class="form-label">Bag Weight (lbs, max 100.0)</label>
+                    <input type="number" step="0.1" id="bagWeight" class="form-control" placeholder="e.g., 44.0" required />
                   </div>
                   <button type="submit" class="btn btn-success">Log Bag & Print Tag</button>
                 </form>
@@ -170,9 +182,10 @@
                   <table class="table table-sm">
                     <thead>
                       <tr>
-                        <th>Tag #</th>
+                        <th>Tag Number</th>
                         <th>Ticket ID</th>
                         <th>Weight</th>
+                        <th>Handled By</th>
                         <th>Overweight (>50lb)</th>
                       </tr>
                     </thead>
@@ -193,18 +206,28 @@
           <!-- Flight Dispatcher Updates -->
           <div class="col-md-6">
             <div class="card">
-              <div class="card-header">Flight Dispatcher: Update Schedule, Gate & Status</div>
+              <div class="card-header">Flight Dispatcher: Update Schedule, Gates & Status</div>
               <div class="card-body">
                 <form id="opsUpdateForm">
-                  <div class="mb-3">
+                  <div class="mb-2">
+                    <label class="form-label">Updated By (Dispatcher)</label>
+                    <select id="opsDispatcherSelect" class="form-select" required></select>
+                  </div>
+                  <div class="mb-2">
                     <label class="form-label">Select Flight</label>
                     <select id="opsFlightSelect" class="form-select" required></select>
                   </div>
-                  <div class="mb-3">
-                    <label class="form-label">Departure Gate</label>
-                    <input type="text" id="opsGate" class="form-control" placeholder="e.g., B12" required />
+                  <div class="row g-2 mb-2">
+                    <div class="col-6">
+                      <label class="form-label">Departure Gate</label>
+                      <input type="text" id="opsDepGate" maxlength="5" class="form-control text-uppercase" placeholder="e.g., A4" />
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label">Arrival Gate</label>
+                      <input type="text" id="opsArrGate" maxlength="5" class="form-control text-uppercase" placeholder="e.g., B12" />
+                    </div>
                   </div>
-                  <div class="mb-3">
+                  <div class="mb-2">
                     <label class="form-label">New Departure Time (UTC)</label>
                     <input type="text" id="opsDepTime" class="form-control" placeholder="YYYY-MM-DD HH:MM" required />
                   </div>
@@ -213,7 +236,9 @@
                     <select id="opsStatus" class="form-select">
                       <option value="On Time">On Time</option>
                       <option value="Delayed">Delayed</option>
-                      <option value="Canceled">Canceled</option>
+                      <option value="Cancelled">Cancelled</option>
+                      <option value="Departed">Departed</option>
+                      <option value="Arrived">Arrived</option>
                     </select>
                   </div>
                   <button type="submit" class="btn btn-warning">Update Flight Operations</button>
@@ -222,7 +247,7 @@
             </div>
           </div>
 
-          <!-- Admin: Add New Airport or Flight -->
+          <!-- Admin: Add New Airport -->
           <div class="col-md-6">
             <div class="card">
               <div class="card-header">System Admin: Add New Airport</div>
@@ -236,9 +261,13 @@
                     <label class="form-label">Airport Name</label>
                     <input type="text" id="newAirportName" class="form-control" placeholder="e.g., Los Angeles International" required />
                   </div>
-                  <div class="mb-3">
+                  <div class="mb-2">
                     <label class="form-label">City</label>
                     <input type="text" id="newAirportCity" class="form-control" placeholder="e.g., Los Angeles" required />
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">Country</label>
+                    <input type="text" id="newAirportCountry" class="form-control" placeholder="e.g., United States" required />
                   </div>
                   <button type="submit" class="btn btn-dark">Add Airport to Database</button>
                 </form>
@@ -249,22 +278,22 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- TAB 4: SQL ANALYTICS & 7 RELATIONAL TABLES                -->
+      <!-- TAB 4: SQL ANALYTICS & 10 RELATIONAL TABLES               -->
       <!-- ========================================================= -->
       <div class="tab-pane fade" id="analytics" role="tabpanel">
         <!-- Aggregation & Grouping Queries -->
         <div class="card">
           <div class="card-header">Aggregating & Grouping Reports (GROUP BY / SUM / COUNT)</div>
           <div class="card-body">
-            <p class="text-muted small">Live calculation of total tickets sold, total revenue, and total baggage weight per flight.</p>
-            <pre class="sql-box">SELECT f.flight_number, f.origin_code, f.dest_code,
+            <p class="text-muted small">Live calculation of tickets sold, total fare revenue, and total checked baggage weight per flight.</p>
+            <pre class="sql-box">SELECT f.flight_number, f.origin_code, f.destination_code,
        COUNT(t.ticket_id) AS tickets_sold,
-       COALESCE(SUM(f.price), 0) AS total_revenue,
-       COALESCE(SUM(l.weight_lbs), 0) AS total_baggage_lbs
-FROM Flights f
-LEFT JOIN Tickets t ON f.flight_id = t.flight_id
-LEFT JOIN Luggage l ON t.ticket_id = l.ticket_id
-GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
+       COALESCE(SUM(t.price_paid), 0) AS total_revenue,
+       COALESCE(SUM(b.weight_lb), 0) AS total_baggage_lb
+FROM flight f
+LEFT JOIN ticket t ON f.flight_id = t.flight_id
+LEFT JOIN baggage b ON t.ticket_id = b.ticket_id
+GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
             <div class="table-responsive">
               <table class="table table-bordered table-sm">
                 <thead class="table-light">
@@ -284,9 +313,11 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
 
         <!-- Database Tables Inspector -->
         <div class="card">
-          <div class="card-header">Relational Database State (All 7 Tables)</div>
+          <div class="card-header">Relational Database State (All 10 Tables)</div>
           <div class="card-body">
-            <p class="small text-muted">Tables implemented: <strong>Airports, Aircraft, Flights, Customers, Tickets, Luggage, Employees</strong></p>
+            <p class="small text-muted">
+              Tables implemented: <strong>airport, airplane, seat, employee, flight, customer, booking, payment, ticket, baggage</strong>
+            </p>
             <div id="dbSummaryStats" class="row text-center g-2"></div>
           </div>
         </div>
@@ -310,28 +341,45 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
             <input type="hidden" id="bookFlightId" />
             <p id="bookFlightSummary" class="fw-bold text-primary"></p>
 
-            <div class="mb-2">
-              <label class="form-label">First Name</label>
-              <input type="text" id="bookFirstName" class="form-control" required />
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label">Passenger First Name</label>
+                <input type="text" id="bookFirstName" class="form-control" required />
+              </div>
+              <div class="col-6">
+                <label class="form-label">Passenger Last Name</label>
+                <input type="text" id="bookLastName" class="form-control" required />
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label">Date of Birth</label>
+                <input type="date" id="bookDob" class="form-control" required />
+              </div>
+              <div class="col-6">
+                <label class="form-label">Contact Email</label>
+                <input type="email" id="bookEmail" class="form-control" required />
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label">Available Seat</label>
+                <select id="bookSeatSelect" class="form-select" required></select>
+              </div>
+              <div class="col-6">
+                <label class="form-label">Payment Method</label>
+                <select id="bookPayMethod" class="form-select" required>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Debit Card">Debit Card</option>
+                </select>
+              </div>
             </div>
             <div class="mb-2">
-              <label class="form-label">Last Name</label>
-              <input type="text" id="bookLastName" class="form-control" required />
-            </div>
-            <div class="mb-2">
-              <label class="form-label">Email</label>
-              <input type="email" id="bookEmail" class="form-control" required />
-            </div>
-            <div class="mb-2">
-              <label class="form-label">Seat Number (e.g., 12A)</label>
-              <input type="text" id="bookSeat" class="form-control text-uppercase" placeholder="12A" required />
-            </div>
-            <div class="mb-2">
-              <label class="form-label">Confirmation Code (Optional - leave blank to generate new)</label>
-              <input type="text" id="bookConfCode" class="form-control text-uppercase" placeholder="Leave blank for new code" />
+              <label class="form-label">Existing Booking Confirmation Code (Optional - for group travel)</label>
+              <input type="text" id="bookConfCode" maxlength="6" class="form-control text-uppercase" placeholder="Leave blank to generate new 6-char code" />
             </div>
             <div class="alert alert-info py-2 mt-3 mb-0 small">
-              Simulated Payment: Clicking <strong>Pay & Confirm</strong> processes payment immediately.
+              Simulated Payment: Clicking <strong>Pay & Confirm Ticket</strong> creates a <code>booking</code>, <code>payment</code>, and <code>ticket</code> record immediately.
             </div>
           </div>
           <div class="modal-footer">
@@ -346,40 +394,59 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // =========================================================================
-    // SIMULATED RELATIONAL DATABASE (7 TABLES)
-    // Note: Replace these functions with fetch('/api/...') calls to connect
-    // directly to Person 2's Python/Node SQL backend.
+    // RELATIONAL DATABASE STATE MATCHING SECTION 4 & 5 SCHEMA (10 TABLES)
+    // Replace these handlers with fetch('/api/...') calls to Avishi's backend.
     // =========================================================================
     const db = {
-      Airports: [
-        { code: "PIT", name: "Pittsburgh International Airport", city: "Pittsburgh" },
-        { code: "JFK", name: "John F. Kennedy International", city: "New York" },
-        { code: "ORD", name: "O'Hare International Airport", city: "Chicago" },
-        { code: "ATL", name: "Hartsfield-Jackson Atlanta Intl", city: "Atlanta" }
+      airport: [
+        { airport_code: "PIT", name: "Pittsburgh International Airport", city: "Pittsburgh", country: "United States" },
+        { airport_code: "JFK", name: "John F. Kennedy International", city: "New York", country: "United States" },
+        { airport_code: "ORD", name: "O'Hare International Airport", city: "Chicago", country: "United States" },
+        { airport_code: "ATL", name: "Hartsfield-Jackson Atlanta Intl", city: "Atlanta", country: "United States" }
       ],
-      Aircraft: [
-        { aircraft_id: 1, model: "Boeing 737-800", capacity: 3 }, // Small capacity (3) makes testing "Flight Full" easy!
-        { aircraft_id: 2, model: "Airbus A320", capacity: 150 }
+      airplane: [
+        { airplane_id: 1, registration: "N737PA", model: "Boeing 737-800" },
+        { airplane_id: 2, registration: "N320PA", model: "Airbus A320" }
       ],
-      Flights: [
-        { flight_id: 101, flight_number: "PA204", origin_code: "PIT", dest_code: "JFK", dep_utc: "2026-12-01 14:00", arr_utc: "2026-12-01 15:30", gate: "A4", status: "On Time", price: 189.00, aircraft_id: 1 },
-        { flight_id: 102, flight_number: "PA512", origin_code: "JFK", dest_code: "ORD", dep_utc: "2026-12-01 17:15", arr_utc: "2026-12-01 19:45", gate: "B12", status: "Delayed", price: 240.00, aircraft_id: 2 },
-        { flight_id: 103, flight_number: "PA880", origin_code: "PIT", dest_code: "ATL", dep_utc: "2026-12-02 09:00", arr_utc: "2026-12-02 11:05", gate: "C2", status: "On Time", price: 210.00, aircraft_id: 2 }
+      seat: [
+        // Airplane 1 has 3 seats (makes testing "Flight Full" quick)
+        { seat_id: 1, airplane_id: 1, seat_number: "1A", seat_class: "First" },
+        { seat_id: 2, airplane_id: 1, seat_number: "1B", seat_class: "First" },
+        { seat_id: 3, airplane_id: 1, seat_number: "12A", seat_class: "Economy" },
+        // Airplane 2 seats
+        { seat_id: 4, airplane_id: 2, seat_number: "1A", seat_class: "First" },
+        { seat_id: 5, airplane_id: 2, seat_number: "10A", seat_class: "Economy" },
+        { seat_id: 6, airplane_id: 2, seat_number: "10B", seat_class: "Economy" },
+        { seat_id: 7, airplane_id: 2, seat_number: "10C", seat_class: "Economy" }
       ],
-      Customers: [
-        { customer_id: 1, first_name: "Alice", last_name: "Smith", email: "alice@example.com" },
-        { customer_id: 2, first_name: "Bob", last_name: "Johnson", email: "bob@example.com" }
+      employee: [
+        { employee_id: 1, first_name: "Sarah", last_name: "Connor", role: "Check-in Agent", email: "sconnor@airline.com", hire_date: "2024-03-15" },
+        { employee_id: 2, first_name: "David", last_name: "Lee", role: "Dispatcher", email: "dlee@airline.com", hire_date: "2023-08-01" },
+        { employee_id: 3, first_name: "Elena", last_name: "Rostova", role: "Administrator", email: "erostova@airline.com", hire_date: "2022-01-10" }
       ],
-      Tickets: [
-        { ticket_id: 1, confirmation_code: "CNF101", flight_id: 101, customer_id: 1, seat_number: "1A", checked_in: false, paid: true },
-        { ticket_id: 2, confirmation_code: "CNF102", flight_id: 101, customer_id: 2, seat_number: "1B", checked_in: true, paid: true }
+      flight: [
+        { flight_id: 101, flight_number: "AL101", origin_code: "PIT", destination_code: "JFK", airplane_id: 1, departure_time: "2026-12-05 14:00", arrival_time: "2026-12-05 15:30", status: "On Time", departure_gate: "A4", arrival_gate: "B2", base_price: 189.00, updated_by: 2 },
+        { flight_id: 102, flight_number: "AL205", origin_code: "JFK", destination_code: "ORD", airplane_id: 2, departure_time: "2026-12-05 17:15", arrival_time: "2026-12-05 19:45", status: "Delayed", departure_gate: "B12", arrival_gate: "C8", base_price: 240.00, updated_by: 2 },
+        { flight_id: 103, flight_number: "AL310", origin_code: "PIT", destination_code: "ATL", airplane_id: 2, departure_time: "2026-12-06 09:00", arrival_time: "2026-12-06 11:05", status: "On Time", departure_gate: "C2", arrival_gate: "D14", base_price: 210.00, updated_by: null }
       ],
-      Luggage: [
-        { bag_id: 5001, ticket_id: 2, weight_lbs: 44.0, overweight: false }
+      customer: [
+        { customer_id: 1, first_name: "Alice", last_name: "Smith", email: "alice@example.com", phone: "412-555-0101", date_of_birth: "1998-04-12" },
+        { customer_id: 2, first_name: "Bob", last_name: "Johnson", email: "bob@example.com", phone: "412-555-0199", date_of_birth: "1995-09-23" }
       ],
-      Employees: [
-        { emp_id: 1, name: "Sarah Connor", role: "Check-in Agent" },
-        { emp_id: 2, name: "David Lee", role: "Flight Dispatcher" }
+      booking: [
+        { booking_id: 1, confirmation_code: "CNF101", customer_id: 1, booking_time: "2026-11-28 10:15" },
+        { booking_id: 2, confirmation_code: "CNF102", customer_id: 2, booking_time: "2026-11-29 16:40" }
+      ],
+      payment: [
+        { payment_id: 1, booking_id: 1, amount: 189.00, method: "Credit Card", payment_time: "2026-11-28 10:15" },
+        { payment_id: 2, booking_id: 2, amount: 189.00, method: "Debit Card", payment_time: "2026-11-29 16:40" }
+      ],
+      ticket: [
+        { ticket_id: 1, booking_id: 1, flight_id: 101, seat_id: 1, passenger_first_name: "Alice", passenger_last_name: "Smith", passenger_dob: "1998-04-12", price_paid: 189.00, check_in_time: null, checked_in_by: null },
+        { ticket_id: 2, booking_id: 2, flight_id: 101, seat_id: 2, passenger_first_name: "Bob", passenger_last_name: "Johnson", passenger_dob: "1995-09-23", price_paid: 189.00, check_in_time: "2026-12-05 11:30", checked_in_by: 1 }
+      ],
+      baggage: [
+        { bag_id: 1, ticket_id: 2, tag_number: "TAG0000001", weight_lb: 44.0, handled_by: 1 }
       ]
     };
 
@@ -395,18 +462,18 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
       box.className = `alert alert-${type}`;
       box.textContent = message;
       box.classList.remove("d-none");
-      setTimeout(() => box.classList.add("d-none"), 5000);
+      setTimeout(() => box.classList.add("d-none"), 6000);
     }
 
     function refreshAllUI() {
       populateAirportDropdowns();
-      renderFlightsTable(db.Flights);
+      populateEmployeeDropdowns();
+      renderFlightsTable(db.flight);
       populateOpsFlightSelect();
       renderLuggageTable();
       renderAnalytics();
     }
 
-    // Populate Origin/Destination Dropdowns
     function populateAirportDropdowns() {
       const originSel = document.getElementById("searchOrigin");
       const destSel = document.getElementById("searchDest");
@@ -416,148 +483,208 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
       originSel.innerHTML = `<option value="">All Airports</option>`;
       destSel.innerHTML = `<option value="">All Airports</option>`;
 
-      db.Airports.forEach(a => {
-        originSel.innerHTML += `<option value="${a.code}">${a.code} - ${a.city}</option>`;
-        destSel.innerHTML += `<option value="${a.code}">${a.code} - ${a.city}</option>`;
+      db.airport.forEach(a => {
+        originSel.innerHTML += `<option value="${a.airport_code}">${a.airport_code} - ${a.city}</option>`;
+        destSel.innerHTML += `<option value="${a.airport_code}">${a.airport_code} - ${a.city}</option>`;
       });
 
       originSel.value = currentO;
       destSel.value = currentD;
     }
 
-    // Calculate Remaining Seats for a Flight
-    function getSeatsRemaining(flight) {
-      const plane = db.Aircraft.find(a => a.aircraft_id === flight.aircraft_id);
-      const soldCount = db.Tickets.filter(t => t.flight_id === flight.flight_id).length;
-      return plane.capacity - soldCount;
+    function populateEmployeeDropdowns() {
+      const agents = db.employee.filter(e => e.role === "Check-in Agent");
+      const dispatchers = db.employee.filter(e => e.role === "Dispatcher");
+
+      const agentOptions = agents.map(e => `<option value="${e.employee_id}">${e.first_name} ${e.last_name} (ID #${e.employee_id})</option>`).join("");
+      document.getElementById("checkinAgentSelect").innerHTML = agentOptions;
+      document.getElementById("bagAgentSelect").innerHTML = agentOptions;
+
+      document.getElementById("opsDispatcherSelect").innerHTML = dispatchers
+        .map(e => `<option value="${e.employee_id}">${e.first_name} ${e.last_name} (ID #${e.employee_id})</option>`).join("");
     }
 
-    // Render Customer Flight Table
+    // Mirrors flight_availability view
+    function getFlightAvailability(flight) {
+      const totalSeats = db.seat.filter(s => s.airplane_id === flight.airplane_id).length;
+      const seatsSold = db.ticket.filter(t => t.flight_id === flight.flight_id).length;
+      return totalSeats - seatsSold;
+    }
+
     function renderFlightsTable(flightList) {
       const tbody = document.getElementById("flightsTableBody");
       tbody.innerHTML = "";
 
       flightList.forEach(f => {
-        const seatsLeft = getSeatsRemaining(f);
+        const seatsLeft = getFlightAvailability(f);
         const isFull = seatsLeft <= 0;
         let statusBadge = "badge-ontime";
         if (f.status === "Delayed") statusBadge = "badge-delayed";
-        if (f.status === "Canceled") statusBadge = "badge-canceled";
+        else if (f.status === "Cancelled") statusBadge = "badge-cancelled";
+        else if (f.status !== "On Time") statusBadge = "badge-other";
 
-        const actionBtn = (isFull || f.status === "Canceled")
-          ? `<button class="btn btn-sm btn-secondary" disabled>${isFull ? "Flight Full" : "Unavailable"}</button>`
+        const unavailable = isFull || f.status === "Cancelled" || f.status === "Departed" || f.status === "Arrived";
+        const actionBtn = unavailable
+          ? `<button class="btn btn-sm btn-secondary" disabled>${isFull ? "Flight Full" : "Closed"}</button>`
           : `<button class="btn btn-sm btn-primary" onclick="openBookingModal(${f.flight_id})">Book Seat</button>`;
 
         tbody.innerHTML += `
           <tr>
             <td><strong>${f.flight_number}</strong></td>
-            <td>${f.origin_code} → ${f.dest_code}</td>
-            <td>${f.dep_utc}</td>
-            <td>${f.arr_utc}</td>
-            <td>${f.gate}</td>
+            <td>${f.origin_code} → ${f.destination_code}</td>
+            <td>${f.departure_time}</td>
+            <td>${f.arrival_time}</td>
+            <td>${f.departure_gate || "-"} / ${f.arrival_gate || "-"}</td>
             <td><span class="badge ${statusBadge}">${f.status}</span></td>
             <td>${seatsLeft}</td>
-            <td>$${f.price.toFixed(2)}</td>
+            <td>$${f.base_price.toFixed(2)}</td>
             <td>${actionBtn}</td>
           </tr>
         `;
       });
     }
 
-    // Search Flights Form
     document.getElementById("searchForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const o = document.getElementById("searchOrigin").value;
       const d = document.getElementById("searchDest").value;
+      const dt = document.getElementById("searchDate").value;
 
-      const filtered = db.Flights.filter(f =>
+      const filtered = db.flight.filter(f =>
         (o === "" || f.origin_code === o) &&
-        (d === "" || f.dest_code === d)
+        (d === "" || f.destination_code === d) &&
+        (dt === "" || f.departure_time.startsWith(dt))
       );
       renderFlightsTable(filtered);
     });
 
-    // Open Booking Modal
     function openBookingModal(flightId) {
-      const flight = db.Flights.find(f => f.flight_id === flightId);
+      const flight = db.flight.find(f => f.flight_id === flightId);
       document.getElementById("bookFlightId").value = flight.flight_id;
       document.getElementById("bookFlightSummary").textContent =
-        `Flight ${flight.flight_number}: ${flight.origin_code} to ${flight.dest_code} ($${flight.price.toFixed(2)})`;
+        `Flight ${flight.flight_number}: ${flight.origin_code} to ${flight.destination_code} ($${flight.base_price.toFixed(2)})`;
       document.getElementById("bookingForm").reset();
+
+      // Populate only available seats belonging to this flight's airplane
+      const planeSeats = db.seat.filter(s => s.airplane_id === flight.airplane_id);
+      const takenSeatIds = db.ticket.filter(t => t.flight_id === flightId).map(t => t.seat_id);
+      const seatSelect = document.getElementById("bookSeatSelect");
+      seatSelect.innerHTML = "";
+
+      planeSeats.forEach(s => {
+        const isTaken = takenSeatIds.includes(s.seat_id);
+        seatSelect.innerHTML += `<option value="${s.seat_id}" ${isTaken ? "disabled" : ""}>
+          ${s.seat_number} (${s.seat_class}) ${isTaken ? "- Taken" : ""}
+        </option>`;
+      });
+
       bookingModalInstance.show();
     }
 
-    // Handle Booking & Error Checking
     document.getElementById("bookingForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const flightId = parseInt(document.getElementById("bookFlightId").value);
       const firstName = document.getElementById("bookFirstName").value.trim();
       const lastName = document.getElementById("bookLastName").value.trim();
+      const dob = document.getElementById("bookDob").value;
       const email = document.getElementById("bookEmail").value.trim();
-      const seat = document.getElementById("bookSeat").value.trim().toUpperCase();
+      const seatId = parseInt(document.getElementById("bookSeatSelect").value);
+      const payMethod = document.getElementById("bookPayMethod").value;
       let confCode = document.getElementById("bookConfCode").value.trim().toUpperCase();
 
-      const flight = db.Flights.find(f => f.flight_id === flightId);
+      const flight = db.flight.find(f => f.flight_id === flightId);
 
-      // Error Check 1: Prevent Overbooking
-      if (getSeatsRemaining(flight) <= 0) {
+      // Constraint 1: No Overbooking
+      if (getFlightAvailability(flight) <= 0) {
         bookingModalInstance.hide();
-        showAlert("Error: This flight is full. Overbooking is not permitted.", "danger");
+        showAlert("Error: Flight is at full capacity. Overbooking is prevented.", "danger");
         return;
       }
 
-      // Error Check 2: Prevent Double-Booking Same Seat
-      const seatTaken = db.Tickets.some(t => t.flight_id === flightId && t.seat_number === seat);
-      if (seatTaken) {
-        alert(`Error: Seat ${seat} is already taken on Flight ${flight.flight_number}. Please choose another seat.`);
+      // Constraint 2: UNIQUE (flight_id, seat_id)
+      if (db.ticket.some(t => t.flight_id === flightId && t.seat_id === seatId)) {
+        alert("Error: That seat is already booked on this flight.");
         return;
       }
 
-      // Create Customer & Ticket
-      const newCustId = db.Customers.length + 1;
-      db.Customers.push({ customer_id: newCustId, first_name: firstName, last_name: lastName, email });
-
-      if (!confCode) {
-        confCode = "CNF" + (100 + db.Tickets.length + 1);
+      // Find or create customer
+      let customer = db.customer.find(c => c.email.toLowerCase() === email.toLowerCase());
+      if (!customer) {
+        customer = {
+          customer_id: db.customer.length + 1,
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          phone: null,
+          date_of_birth: dob
+        };
+        db.customer.push(customer);
       }
-      const newTicketId = db.Tickets.length + 1;
 
-      db.Tickets.push({
+      // Find or create booking (supports shared confirmation code for group/family)
+      let booking = confCode ? db.booking.find(b => b.confirmation_code === confCode) : null;
+      if (!booking) {
+        if (!confCode) confCode = "CNF" + (100 + db.booking.length + 1);
+        booking = {
+          booking_id: db.booking.length + 1,
+          confirmation_code: confCode,
+          customer_id: customer.customer_id,
+          booking_time: new Date().toISOString().slice(0, 16).replace("T", " ")
+        };
+        db.booking.push(booking);
+      }
+
+      // Create payment record
+      db.payment.push({
+        payment_id: db.payment.length + 1,
+        booking_id: booking.booking_id,
+        amount: flight.base_price,
+        method: payMethod,
+        payment_time: new Date().toISOString().slice(0, 16).replace("T", " ")
+      });
+
+      // Create ticket record
+      const newTicketId = db.ticket.length + 1;
+      db.ticket.push({
         ticket_id: newTicketId,
-        confirmation_code: confCode,
+        booking_id: booking.booking_id,
         flight_id: flightId,
-        customer_id: newCustId,
-        seat_number: seat,
-        checked_in: false,
-        paid: true
+        seat_id: seatId,
+        passenger_first_name: firstName,
+        passenger_last_name: lastName,
+        passenger_dob: dob,
+        price_paid: flight.base_price,
+        check_in_time: null,
+        checked_in_by: null
       });
 
       bookingModalInstance.hide();
       refreshAllUI();
-      showAlert(`Payment approved! Ticket #${newTicketId} booked. Confirmation Code: ${confCode}`, "success");
+      showAlert(`Payment approved via ${payMethod}! Ticket #${newTicketId} issued under Confirmation Code: ${confCode}`, "success");
     });
 
-    // Customer Lookup Ticket
     function lookupCustomerBooking() {
       const code = document.getElementById("custLookupCode").value.trim().toUpperCase();
-      const matches = db.Tickets.filter(t => t.confirmation_code === code);
+      const booking = db.booking.find(b => b.confirmation_code === code);
       const container = document.getElementById("custBookingResult");
 
-      if (matches.length === 0) {
-        container.innerHTML = `<div class="alert alert-warning">No tickets found for confirmation code "${code}".</div>`;
+      if (!booking) {
+        container.innerHTML = `<div class="alert alert-warning">No booking found for confirmation code "${code}".</div>`;
         return;
       }
 
+      const tickets = db.ticket.filter(t => t.booking_id === booking.booking_id);
       let html = `<ul class="list-group">`;
-      matches.forEach(t => {
-        const cust = db.Customers.find(c => c.customer_id === t.customer_id);
-        const flight = db.Flights.find(f => f.flight_id === t.flight_id);
+      tickets.forEach(t => {
+        const flight = db.flight.find(f => f.flight_id === t.flight_id);
+        const seat = db.seat.find(s => s.seat_id === t.seat_id);
+        const checkedIn = t.check_in_time !== null;
         html += `
           <li class="list-group-item">
-            <strong>Ticket #${t.ticket_id}</strong> | Passenger: ${cust.first_name} ${cust.last_name} |
-            Flight: ${flight.flight_number} (${flight.origin_code}→${flight.dest_code}) |
-            Seat: <strong>${t.seat_number}</strong> |
-            Checked In: <span class="badge ${t.checked_in ? 'bg-success' : 'bg-secondary'}">${t.checked_in ? 'Yes' : 'No'}</span>
+            <strong>Ticket #${t.ticket_id}</strong> | Passenger: ${t.passenger_first_name} ${t.passenger_last_name} |
+            Flight: ${flight.flight_number} (${flight.origin_code}→${flight.destination_code}) |
+            Seat: <strong>${seat.seat_number} (${seat.seat_class})</strong> |
+            Status: <span class="badge ${checkedIn ? 'bg-success' : 'bg-secondary'}">${checkedIn ? 'Checked In (' + t.check_in_time + ')' : 'Not Checked In'}</span>
           </li>`;
       });
       html += `</ul>`;
@@ -570,9 +697,9 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
       const q = document.getElementById("checkinQuery").value.trim().toUpperCase();
       const area = document.getElementById("checkinResultArea");
 
-      const matchingTickets = db.Tickets.filter(t => {
-        const cust = db.Customers.find(c => c.customer_id === t.customer_id);
-        return t.confirmation_code === q || cust.last_name.toUpperCase() === q;
+      const matchingTickets = db.ticket.filter(t => {
+        const booking = db.booking.find(b => b.booking_id === t.booking_id);
+        return booking.confirmation_code === q || t.passenger_last_name.toUpperCase() === q;
       });
 
       if (matchingTickets.length === 0) {
@@ -582,65 +709,82 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
 
       area.innerHTML = "";
       matchingTickets.forEach(t => {
-        const cust = db.Customers.find(c => c.customer_id === t.customer_id);
-        const flight = db.Flights.find(f => f.flight_id === t.flight_id);
+        const booking = db.booking.find(b => b.booking_id === t.booking_id);
+        const flight = db.flight.find(f => f.flight_id === t.flight_id);
+        const seat = db.seat.find(s => s.seat_id === t.seat_id);
+        const checkedIn = t.check_in_time !== null;
+
         area.innerHTML += `
           <div class="border rounded p-2 mb-2 bg-light">
-            <div><strong>${cust.first_name} ${cust.last_name}</strong> (Code: ${t.confirmation_code}, Ticket ID: ${t.ticket_id})</div>
-            <div class="small">Flight ${flight.flight_number} | Seat: ${t.seat_number} | Status: ${t.checked_in ? 'Checked In' : 'Not Checked In'}</div>
-            ${!t.checked_in
+            <div><strong>${t.passenger_first_name} ${t.passenger_last_name}</strong> (Code: ${booking.confirmation_code}, Ticket ID: ${t.ticket_id})</div>
+            <div class="small">Flight ${flight.flight_number} | Seat: ${seat.seat_number} | ${checkedIn ? 'Checked in at ' + t.check_in_time : 'Pending Check-In'}</div>
+            ${!checkedIn
               ? `<button class="btn btn-sm btn-primary mt-1" onclick="markCheckedIn(${t.ticket_id})">Confirm Check-In</button>`
-              : `<span class="badge bg-success mt-1">Checked In</span>`}
+              : `<span class="badge bg-success mt-1">Checked In (Agent #${t.checked_in_by})</span>`}
           </div>
         `;
       });
     });
 
     function markCheckedIn(ticketId) {
-      const ticket = db.Tickets.find(t => t.ticket_id === ticketId);
+      const ticket = db.ticket.find(t => t.ticket_id === ticketId);
+      const agentId = parseInt(document.getElementById("checkinAgentSelect").value);
       if (ticket) {
-        ticket.checked_in = true;
-        showAlert(`Passenger on Ticket #${ticketId} checked in successfully!`, "success");
+        ticket.check_in_time = new Date().toISOString().slice(0, 16).replace("T", " ");
+        ticket.checked_in_by = agentId;
+        showAlert(`Passenger on Ticket #${ticketId} checked in by Agent #${agentId}!`, "success");
         document.getElementById("checkinForm").dispatchEvent(new Event("submit"));
       }
     }
 
-    // Staff Baggage Logging (Max 2 Bags, >50lb Overweight Flag)
+    // Staff Baggage Logging (Mirrors trg_baggage_rules & ck_baggage_weight)
     document.getElementById("baggageForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const ticketId = parseInt(document.getElementById("bagTicketId").value);
       const weight = parseFloat(document.getElementById("bagWeight").value);
+      const agentId = parseInt(document.getElementById("bagAgentSelect").value);
 
-      const ticket = db.Tickets.find(t => t.ticket_id === ticketId);
+      const ticket = db.ticket.find(t => t.ticket_id === ticketId);
       if (!ticket) {
         showAlert(`Error: Ticket ID #${ticketId} does not exist.`, "danger");
         return;
       }
 
-      if (weight <= 0) {
-        showAlert("Error: Bag weight must be greater than 0 lbs.", "danger");
+      // Trigger Rule 1: Must be checked in before bags are accepted
+      if (ticket.check_in_time === null) {
+        showAlert("Database Trigger Error: Passenger must be checked in before bags are accepted.", "danger");
         return;
       }
 
-      const existingBags = db.Luggage.filter(l => l.ticket_id === ticketId);
+      // Check Constraint: weight_lb > 0 AND weight_lb <= 100
+      if (weight <= 0 || weight > 100) {
+        showAlert("Constraint Error: Bag weight must be greater than 0 and at most 100 lbs.", "danger");
+        return;
+      }
+
+      // Trigger Rule 2: Maximum 2 bags per ticket
+      const existingBags = db.baggage.filter(b => b.ticket_id === ticketId);
       if (existingBags.length >= 2) {
-        showAlert(`Error: Passenger on Ticket #${ticketId} already has the maximum of 2 checked bags.`, "danger");
+        showAlert(`Database Trigger Error: Maximum of 2 checked bags allowed per ticket (Ticket #${ticketId}).`, "danger");
         return;
       }
 
-      const isOverweight = weight > 50;
-      const newBagId = 5000 + db.Luggage.length + 1;
-      db.Luggage.push({
+      const newBagId = db.baggage.length + 1;
+      const tagNumber = "TAG" + String(newBagId).padStart(7, "0");
+
+      db.baggage.push({
         bag_id: newBagId,
         ticket_id: ticketId,
-        weight_lbs: weight,
-        overweight: isOverweight
+        tag_number: tagNumber,
+        weight_lb: weight,
+        handled_by: agentId
       });
 
       document.getElementById("baggageForm").reset();
       refreshAllUI();
+      const isOverweight = weight > 50;
       showAlert(
-        `Bag Tag #${newBagId} issued (${weight} lbs). ${isOverweight ? "OVERWEIGHT FEE APPLIED (>50 lbs)." : "Standard weight."}`,
+        `Bag Tag ${tagNumber} issued (${weight.toFixed(1)} lbs). ${isOverweight ? "OVERWEIGHT (>50 lbs)." : "Standard weight."}`,
         isOverweight ? "warning" : "success"
       );
     });
@@ -648,13 +792,15 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
     function renderLuggageTable() {
       const tbody = document.getElementById("luggageTableBody");
       tbody.innerHTML = "";
-      db.Luggage.forEach(l => {
+      db.baggage.forEach(b => {
+        const isOverweight = b.weight_lb > 50;
         tbody.innerHTML += `
           <tr>
-            <td>#${l.bag_id}</td>
-            <td>${l.ticket_id}</td>
-            <td>${l.weight_lbs} lbs</td>
-            <td>${l.overweight ? '<span class="badge bg-danger">Yes (+Fee)</span>' : 'No'}</td>
+            <td><code>${b.tag_number}</code></td>
+            <td>${b.ticket_id}</td>
+            <td>${b.weight_lb.toFixed(1)} lbs</td>
+            <td>Agent #${b.handled_by}</td>
+            <td>${isOverweight ? '<span class="badge bg-danger">Yes (>50 lb)</span>' : 'No'}</td>
           </tr>
         `;
       });
@@ -664,8 +810,8 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
     function populateOpsFlightSelect() {
       const sel = document.getElementById("opsFlightSelect");
       sel.innerHTML = "";
-      db.Flights.forEach(f => {
-        sel.innerHTML += `<option value="${f.flight_id}">${f.flight_number} (${f.origin_code} -> ${f.dest_code}) - Currently ${f.status}</option>`;
+      db.flight.forEach(f => {
+        sel.innerHTML += `<option value="${f.flight_id}">${f.flight_number} (${f.origin_code} -> ${f.destination_code}) - Currently ${f.status}</option>`;
       });
       fillOpsInputs();
     }
@@ -674,10 +820,11 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
 
     function fillOpsInputs() {
       const id = parseInt(document.getElementById("opsFlightSelect").value);
-      const f = db.Flights.find(fl => fl.flight_id === id);
+      const f = db.flight.find(fl => fl.flight_id === id);
       if (f) {
-        document.getElementById("opsGate").value = f.gate;
-        document.getElementById("opsDepTime").value = f.dep_utc;
+        document.getElementById("opsDepGate").value = f.departure_gate || "";
+        document.getElementById("opsArrGate").value = f.arrival_gate || "";
+        document.getElementById("opsDepTime").value = f.departure_time;
         document.getElementById("opsStatus").value = f.status;
       }
     }
@@ -685,13 +832,16 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
     document.getElementById("opsUpdateForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const id = parseInt(document.getElementById("opsFlightSelect").value);
-      const f = db.Flights.find(fl => fl.flight_id === id);
+      const dispatcherId = parseInt(document.getElementById("opsDispatcherSelect").value);
+      const f = db.flight.find(fl => fl.flight_id === id);
       if (f) {
-        f.gate = document.getElementById("opsGate").value.trim().toUpperCase();
-        f.dep_utc = document.getElementById("opsDepTime").value.trim();
+        f.departure_gate = document.getElementById("opsDepGate").value.trim().toUpperCase();
+        f.arrival_gate = document.getElementById("opsArrGate").value.trim().toUpperCase();
+        f.departure_time = document.getElementById("opsDepTime").value.trim();
         f.status = document.getElementById("opsStatus").value;
+        f.updated_by = dispatcherId;
         refreshAllUI();
-        showAlert(`Flight ${f.flight_number} updated: Gate ${f.gate}, Status: ${f.status}.`, "success");
+        showAlert(`Flight ${f.flight_number} updated by Dispatcher #${dispatcherId}: Gates ${f.departure_gate}/${f.arrival_gate}, Status: ${f.status}.`, "success");
       }
     });
 
@@ -701,36 +851,37 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
       const code = document.getElementById("newAirportCode").value.trim().toUpperCase();
       const name = document.getElementById("newAirportName").value.trim();
       const city = document.getElementById("newAirportCity").value.trim();
+      const country = document.getElementById("newAirportCountry").value.trim();
 
-      if (db.Airports.some(a => a.code === code)) {
-        showAlert(`Error: Airport code ${code} already exists in the database.`, "danger");
+      if (db.airport.some(a => a.airport_code === code)) {
+        showAlert(`Error: Airport code ${code} already exists in the airport table.`, "danger");
         return;
       }
 
-      db.Airports.push({ code, name, city });
+      db.airport.push({ airport_code: code, name, city, country });
       document.getElementById("adminAirportForm").reset();
       refreshAllUI();
-      showAlert(`Airport ${code} (${city}) added to Airports table.`, "success");
+      showAlert(`Airport ${code} (${city}, ${country}) added to airport table.`, "success");
     });
 
-    // Render Aggregating & Grouping Reports + DB Summary
+    // Render Aggregating & Grouping Reports + 10-Table Summary
     function renderAnalytics() {
       const tbody = document.getElementById("analyticsTableBody");
       tbody.innerHTML = "";
 
-      db.Flights.forEach(f => {
-        const flightTickets = db.Tickets.filter(t => t.flight_id === f.flight_id);
+      db.flight.forEach(f => {
+        const flightTickets = db.ticket.filter(t => t.flight_id === f.flight_id);
         const ticketIds = flightTickets.map(t => t.ticket_id);
-        const flightBags = db.Luggage.filter(l => ticketIds.includes(l.ticket_id));
+        const flightBags = db.baggage.filter(b => ticketIds.includes(b.ticket_id));
 
         const soldCount = flightTickets.length;
-        const revenue = soldCount * f.price;
-        const totalWeight = flightBags.reduce((sum, b) => sum + b.weight_lbs, 0);
+        const revenue = flightTickets.reduce((sum, t) => sum + t.price_paid, 0);
+        const totalWeight = flightBags.reduce((sum, b) => sum + b.weight_lb, 0);
 
         tbody.innerHTML += `
           <tr>
             <td>${f.flight_number}</td>
-            <td>${f.origin_code} → ${f.dest_code}</td>
+            <td>${f.origin_code} → ${f.destination_code}</td>
             <td>${soldCount}</td>
             <td>$${revenue.toFixed(2)}</td>
             <td>${totalWeight.toFixed(1)} lbs</td>
@@ -742,7 +893,7 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.dest_code;</pre>
       statsDiv.innerHTML = Object.keys(db).map(table => `
         <div class="col-md-3 col-6">
           <div class="border rounded p-2 bg-light">
-            <div class="fw-bold">${table}</div>
+            <div class="fw-bold"><code>${table}</code></div>
             <div class="text-primary fs-5">${db[table].length} rows</div>
           </div>
         </div>
