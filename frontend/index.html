@@ -118,7 +118,7 @@
           <div class="card-body">
             <div class="row g-2 mb-3">
               <div class="col-md-6">
-                <input type="text" id="custLookupCode" maxlength="6" class="form-control text-uppercase" placeholder="Enter 6-Char Confirmation Code (e.g., CNF101)" />
+                <input type="text" id="custLookupCode" maxlength="6" class="form-control text-uppercase" placeholder="Enter 6-Char Confirmation Code (e.g., 6VPU42)" />
               </div>
               <div class="col-md-3">
                 <button type="button" class="btn btn-outline-primary w-100" onclick="lookupCustomerBooking()">View Booking</button>
@@ -146,7 +146,7 @@
                   </div>
                   <div class="mb-3">
                     <label class="form-label">Confirmation Code or Passenger Last Name</label>
-                    <input type="text" id="checkinQuery" class="form-control" placeholder="e.g., CNF101 or Smith" required />
+                    <input type="text" id="checkinQuery" class="form-control" placeholder="e.g., 6VPU42 or Garcia" required />
                   </div>
                   <button type="submit" class="btn btn-primary">Find Reservation</button>
                 </form>
@@ -168,7 +168,7 @@
                   </div>
                   <div class="mb-2">
                     <label class="form-label">Ticket ID (Passenger Must Be Checked In)</label>
-                    <input type="number" id="bagTicketId" class="form-control" placeholder="e.g., 2" required />
+                    <input type="number" id="bagTicketId" class="form-control" placeholder="e.g., 18" required />
                   </div>
                   <div class="mb-3">
                     <label class="form-label">Bag Weight (lbs, max 100.0)</label>
@@ -286,14 +286,7 @@
           <div class="card-header">Aggregating & Grouping Reports (GROUP BY / SUM / COUNT)</div>
           <div class="card-body">
             <p class="text-muted small">Live calculation of tickets sold, total fare revenue, and total checked baggage weight per flight.</p>
-            <pre class="sql-box">SELECT f.flight_number, f.origin_code, f.destination_code,
-       COUNT(t.ticket_id) AS tickets_sold,
-       COALESCE(SUM(t.price_paid), 0) AS total_revenue,
-       COALESCE(SUM(b.weight_lb), 0) AS total_baggage_lb
-FROM flight f
-LEFT JOIN ticket t ON f.flight_id = t.flight_id
-LEFT JOIN baggage b ON t.ticket_id = b.ticket_id
-GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
+            <pre class="sql-box" id="summarySql"></pre>
             <div class="table-responsive">
               <table class="table table-bordered table-sm">
                 <thead class="table-light">
@@ -308,6 +301,23 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
                 <tbody id="analyticsTableBody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <!-- More Analysis Reports (Carly's Part C queries) -->
+        <div class="card">
+          <div class="card-header">More Analysis Reports (GROUP BY / HAVING)</div>
+          <div class="card-body">
+            <div class="row g-2 mb-3">
+              <div class="col-md-8">
+                <select id="reportSelect" class="form-select" onchange="runSelectedReport()"></select>
+              </div>
+              <div class="col-md-4">
+                <button type="button" class="btn btn-outline-primary w-100" onclick="runSelectedReport()">Run Report</button>
+              </div>
+            </div>
+            <pre class="sql-box" id="reportSql"></pre>
+            <div id="reportResult" class="table-responsive"></div>
           </div>
         </div>
 
@@ -394,67 +404,37 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // =========================================================================
-    // RELATIONAL DATABASE STATE MATCHING SECTION 4 & 5 SCHEMA (10 TABLES)
-    // Replace these handlers with fetch('/api/...') calls to Avishi's backend.
+    // All data comes from the MySQL database through the Flask backend (/api/...).
+    // The backend checks every rule; the page just shows the result or the error.
     // =========================================================================
-    const db = {
-      airport: [
-        { airport_code: "PIT", name: "Pittsburgh International Airport", city: "Pittsburgh", country: "United States" },
-        { airport_code: "JFK", name: "John F. Kennedy International", city: "New York", country: "United States" },
-        { airport_code: "ORD", name: "O'Hare International Airport", city: "Chicago", country: "United States" },
-        { airport_code: "ATL", name: "Hartsfield-Jackson Atlanta Intl", city: "Atlanta", country: "United States" }
-      ],
-      airplane: [
-        { airplane_id: 1, registration: "N737PA", model: "Boeing 737-800" },
-        { airplane_id: 2, registration: "N320PA", model: "Airbus A320" }
-      ],
-      seat: [
-        // Airplane 1 has 3 seats (makes testing "Flight Full" quick)
-        { seat_id: 1, airplane_id: 1, seat_number: "1A", seat_class: "First" },
-        { seat_id: 2, airplane_id: 1, seat_number: "1B", seat_class: "First" },
-        { seat_id: 3, airplane_id: 1, seat_number: "12A", seat_class: "Economy" },
-        // Airplane 2 seats
-        { seat_id: 4, airplane_id: 2, seat_number: "1A", seat_class: "First" },
-        { seat_id: 5, airplane_id: 2, seat_number: "10A", seat_class: "Economy" },
-        { seat_id: 6, airplane_id: 2, seat_number: "10B", seat_class: "Economy" },
-        { seat_id: 7, airplane_id: 2, seat_number: "10C", seat_class: "Economy" }
-      ],
-      employee: [
-        { employee_id: 1, first_name: "Sarah", last_name: "Connor", role: "Check-in Agent", email: "sconnor@airline.com", hire_date: "2024-03-15" },
-        { employee_id: 2, first_name: "David", last_name: "Lee", role: "Dispatcher", email: "dlee@airline.com", hire_date: "2023-08-01" },
-        { employee_id: 3, first_name: "Elena", last_name: "Rostova", role: "Administrator", email: "erostova@airline.com", hire_date: "2022-01-10" }
-      ],
-      flight: [
-        { flight_id: 101, flight_number: "AL101", origin_code: "PIT", destination_code: "JFK", airplane_id: 1, departure_time: "2026-12-05 14:00", arrival_time: "2026-12-05 15:30", status: "On Time", departure_gate: "A4", arrival_gate: "B2", base_price: 189.00, updated_by: 2 },
-        { flight_id: 102, flight_number: "AL205", origin_code: "JFK", destination_code: "ORD", airplane_id: 2, departure_time: "2026-12-05 17:15", arrival_time: "2026-12-05 19:45", status: "Delayed", departure_gate: "B12", arrival_gate: "C8", base_price: 240.00, updated_by: 2 },
-        { flight_id: 103, flight_number: "AL310", origin_code: "PIT", destination_code: "ATL", airplane_id: 2, departure_time: "2026-12-06 09:00", arrival_time: "2026-12-06 11:05", status: "On Time", departure_gate: "C2", arrival_gate: "D14", base_price: 210.00, updated_by: null }
-      ],
-      customer: [
-        { customer_id: 1, first_name: "Alice", last_name: "Smith", email: "alice@example.com", phone: "412-555-0101", date_of_birth: "1998-04-12" },
-        { customer_id: 2, first_name: "Bob", last_name: "Johnson", email: "bob@example.com", phone: "412-555-0199", date_of_birth: "1995-09-23" }
-      ],
-      booking: [
-        { booking_id: 1, confirmation_code: "CNF101", customer_id: 1, booking_time: "2026-11-28 10:15" },
-        { booking_id: 2, confirmation_code: "CNF102", customer_id: 2, booking_time: "2026-11-29 16:40" }
-      ],
-      payment: [
-        { payment_id: 1, booking_id: 1, amount: 189.00, method: "Credit Card", payment_time: "2026-11-28 10:15" },
-        { payment_id: 2, booking_id: 2, amount: 189.00, method: "Debit Card", payment_time: "2026-11-29 16:40" }
-      ],
-      ticket: [
-        { ticket_id: 1, booking_id: 1, flight_id: 101, seat_id: 1, passenger_first_name: "Alice", passenger_last_name: "Smith", passenger_dob: "1998-04-12", price_paid: 189.00, check_in_time: null, checked_in_by: null },
-        { ticket_id: 2, booking_id: 2, flight_id: 101, seat_id: 2, passenger_first_name: "Bob", passenger_last_name: "Johnson", passenger_dob: "1995-09-23", price_paid: 189.00, check_in_time: "2026-12-05 11:30", checked_in_by: 1 }
-      ],
-      baggage: [
-        { bag_id: 1, ticket_id: 2, tag_number: "TAG0000001", weight_lb: 44.0, handled_by: 1 }
-      ]
-    };
-
+    let allFlights = [];      // every flight (used by the dispatcher dropdown and booking modal)
+    let currentSearch = "";   // query string of the last customer search ("" = show all flights)
     let bookingModalInstance;
 
-    document.addEventListener("DOMContentLoaded", () => {
+    // Send a request to the backend and return the JSON. Throws an Error with the server's message.
+    async function api(path, method = "GET", body = null) {
+      const options = { method, headers: { "Content-Type": "application/json" } };
+      if (body) options.body = JSON.stringify(body);
+      const res = await fetch("/api" + path, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+      return data;
+    }
+
+    // Escape text before putting it inside HTML
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c =>
+        ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[c]));
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
       bookingModalInstance = new bootstrap.Modal(document.getElementById("bookingModal"));
-      refreshAllUI();
+      document.getElementById("analytics-tab").addEventListener("shown.bs.tab", () => {
+        renderAnalytics();
+        runSelectedReport();
+      });
+      await refreshAllUI();
+      loadReportList();
     });
 
     function showAlert(message, type = "success") {
@@ -462,61 +442,65 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
       box.className = `alert alert-${type}`;
       box.textContent = message;
       box.classList.remove("d-none");
-      setTimeout(() => box.classList.add("d-none"), 6000);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      clearTimeout(showAlert.timer);
+      showAlert.timer = setTimeout(() => box.classList.add("d-none"), 8000);
     }
 
-    function refreshAllUI() {
-      populateAirportDropdowns();
-      populateEmployeeDropdowns();
-      renderFlightsTable(db.flight);
+    async function refreshAllUI() {
+      try {
+        await Promise.all([
+          populateAirportDropdowns(),
+          populateEmployeeDropdowns(),
+          loadFlights(),
+          renderLuggageTable(),
+          renderAnalytics()
+        ]);
+      } catch (err) {
+        showAlert("Could not load data from the server: " + err.message, "danger");
+      }
+    }
+
+    // Replace a dropdown's options but keep the current choice selected
+    function setOptions(selectId, html) {
+      const sel = document.getElementById(selectId);
+      const current = sel.value;
+      sel.innerHTML = html;
+      if (current && [...sel.options].some(o => o.value === current)) sel.value = current;
+    }
+
+    async function populateAirportDropdowns() {
+      const airports = await api("/airports");
+      const options = airports.map(a =>
+        `<option value="${esc(a.airport_code)}">${esc(a.airport_code)} - ${esc(a.city)}</option>`).join("");
+      setOptions("searchOrigin", `<option value="">All Airports</option>` + options);
+      setOptions("searchDest", `<option value="">All Airports</option>` + options);
+    }
+
+    async function populateEmployeeDropdowns() {
+      const employees = await api("/employees");
+      const option = e => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)} (ID #${e.employee_id})</option>`;
+      const agentOptions = employees.filter(e => e.role === "Check-in Agent").map(option).join("");
+      setOptions("checkinAgentSelect", agentOptions);
+      setOptions("bagAgentSelect", agentOptions);
+      setOptions("opsDispatcherSelect", employees.filter(e => e.role === "Dispatcher").map(option).join(""));
+    }
+
+    // ----------------------------- CUSTOMER PORTAL -----------------------------
+    async function loadFlights() {
+      allFlights = await api("/flights");
       populateOpsFlightSelect();
-      renderLuggageTable();
-      renderAnalytics();
-    }
-
-    function populateAirportDropdowns() {
-      const originSel = document.getElementById("searchOrigin");
-      const destSel = document.getElementById("searchDest");
-      const currentO = originSel.value;
-      const currentD = destSel.value;
-
-      originSel.innerHTML = `<option value="">All Airports</option>`;
-      destSel.innerHTML = `<option value="">All Airports</option>`;
-
-      db.airport.forEach(a => {
-        originSel.innerHTML += `<option value="${a.airport_code}">${a.airport_code} - ${a.city}</option>`;
-        destSel.innerHTML += `<option value="${a.airport_code}">${a.airport_code} - ${a.city}</option>`;
-      });
-
-      originSel.value = currentO;
-      destSel.value = currentD;
-    }
-
-    function populateEmployeeDropdowns() {
-      const agents = db.employee.filter(e => e.role === "Check-in Agent");
-      const dispatchers = db.employee.filter(e => e.role === "Dispatcher");
-
-      const agentOptions = agents.map(e => `<option value="${e.employee_id}">${e.first_name} ${e.last_name} (ID #${e.employee_id})</option>`).join("");
-      document.getElementById("checkinAgentSelect").innerHTML = agentOptions;
-      document.getElementById("bagAgentSelect").innerHTML = agentOptions;
-
-      document.getElementById("opsDispatcherSelect").innerHTML = dispatchers
-        .map(e => `<option value="${e.employee_id}">${e.first_name} ${e.last_name} (ID #${e.employee_id})</option>`).join("");
-    }
-
-    // Mirrors flight_availability view
-    function getFlightAvailability(flight) {
-      const totalSeats = db.seat.filter(s => s.airplane_id === flight.airplane_id).length;
-      const seatsSold = db.ticket.filter(t => t.flight_id === flight.flight_id).length;
-      return totalSeats - seatsSold;
+      renderFlightsTable(currentSearch ? await api("/flights?" + currentSearch) : allFlights);
     }
 
     function renderFlightsTable(flightList) {
       const tbody = document.getElementById("flightsTableBody");
-      tbody.innerHTML = "";
-
-      flightList.forEach(f => {
-        const seatsLeft = getFlightAvailability(f);
+      if (flightList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted">No flights match your search.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = flightList.map(f => {
+        const seatsLeft = f.seats_available;   // from the flight_availability view
         const isFull = seatsLeft <= 0;
         let statusBadge = "badge-ontime";
         if (f.status === "Delayed") statusBadge = "badge-delayed";
@@ -528,291 +512,197 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
           ? `<button class="btn btn-sm btn-secondary" disabled>${isFull ? "Flight Full" : "Closed"}</button>`
           : `<button class="btn btn-sm btn-primary" onclick="openBookingModal(${f.flight_id})">Book Seat</button>`;
 
-        tbody.innerHTML += `
+        return `
           <tr>
-            <td><strong>${f.flight_number}</strong></td>
+            <td><strong>${esc(f.flight_number)}</strong></td>
             <td>${f.origin_code} → ${f.destination_code}</td>
             <td>${f.departure_time}</td>
             <td>${f.arrival_time}</td>
-            <td>${f.departure_gate || "-"} / ${f.arrival_gate || "-"}</td>
+            <td>${esc(f.departure_gate || "-")} / ${esc(f.arrival_gate || "-")}</td>
             <td><span class="badge ${statusBadge}">${f.status}</span></td>
             <td>${seatsLeft}</td>
-            <td>$${f.base_price.toFixed(2)}</td>
+            <td>$${Number(f.base_price).toFixed(2)}</td>
             <td>${actionBtn}</td>
-          </tr>
-        `;
-      });
+          </tr>`;
+      }).join("");
     }
 
-    document.getElementById("searchForm").addEventListener("submit", (e) => {
+    document.getElementById("searchForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const params = new URLSearchParams();
       const o = document.getElementById("searchOrigin").value;
       const d = document.getElementById("searchDest").value;
       const dt = document.getElementById("searchDate").value;
-
-      const filtered = db.flight.filter(f =>
-        (o === "" || f.origin_code === o) &&
-        (d === "" || f.destination_code === d) &&
-        (dt === "" || f.departure_time.startsWith(dt))
-      );
-      renderFlightsTable(filtered);
+      if (o) params.set("origin", o);
+      if (d) params.set("destination", d);
+      if (dt) params.set("date", dt);
+      try {
+        const flights = await api("/flights?" + params.toString());
+        currentSearch = params.toString();
+        renderFlightsTable(flights);
+      } catch (err) {
+        showAlert("Error: " + err.message, "danger");
+      }
     });
 
-    function openBookingModal(flightId) {
-      const flight = db.flight.find(f => f.flight_id === flightId);
+    async function openBookingModal(flightId) {
+      const flight = allFlights.find(f => f.flight_id === flightId);
+      document.getElementById("bookingForm").reset();
       document.getElementById("bookFlightId").value = flight.flight_id;
       document.getElementById("bookFlightSummary").textContent =
-        `Flight ${flight.flight_number}: ${flight.origin_code} to ${flight.destination_code} ($${flight.base_price.toFixed(2)})`;
-      document.getElementById("bookingForm").reset();
+        `Flight ${flight.flight_number}: ${flight.origin_code} to ${flight.destination_code} ` +
+        `($${Number(flight.base_price).toFixed(2)} Economy, First class costs 1.6x)`;
 
-      // Populate only available seats belonging to this flight's airplane
-      const planeSeats = db.seat.filter(s => s.airplane_id === flight.airplane_id);
-      const takenSeatIds = db.ticket.filter(t => t.flight_id === flightId).map(t => t.seat_id);
       const seatSelect = document.getElementById("bookSeatSelect");
-      seatSelect.innerHTML = "";
-
-      planeSeats.forEach(s => {
-        const isTaken = takenSeatIds.includes(s.seat_id);
-        seatSelect.innerHTML += `<option value="${s.seat_id}" ${isTaken ? "disabled" : ""}>
-          ${s.seat_number} (${s.seat_class}) ${isTaken ? "- Taken" : ""}
-        </option>`;
-      });
-
+      seatSelect.innerHTML = `<option value="">Loading seats...</option>`;
       bookingModalInstance.show();
-    }
 
-    document.getElementById("bookingForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const flightId = parseInt(document.getElementById("bookFlightId").value);
-      const firstName = document.getElementById("bookFirstName").value.trim();
-      const lastName = document.getElementById("bookLastName").value.trim();
-      const dob = document.getElementById("bookDob").value;
-      const email = document.getElementById("bookEmail").value.trim();
-      const seatId = parseInt(document.getElementById("bookSeatSelect").value);
-      const payMethod = document.getElementById("bookPayMethod").value;
-      let confCode = document.getElementById("bookConfCode").value.trim().toUpperCase();
-
-      const flight = db.flight.find(f => f.flight_id === flightId);
-
-      // Constraint 1: No Overbooking
-      if (getFlightAvailability(flight) <= 0) {
+      try {
+        // Only seats on this flight's airplane are returned; sold seats are disabled
+        const seats = await api(`/flights/${flightId}/seats`);
+        seatSelect.innerHTML = seats.map(s =>
+          `<option value="${s.seat_id}" ${s.taken ? "disabled" : ""}>
+            ${esc(s.seat_number)} (${s.seat_class}) ${s.taken ? "- Taken" : "- $" + s.price.toFixed(2)}
+          </option>`).join("");
+        const firstFree = seats.find(s => !s.taken);
+        if (firstFree) seatSelect.value = firstFree.seat_id;
+      } catch (err) {
         bookingModalInstance.hide();
-        showAlert("Error: Flight is at full capacity. Overbooking is prevented.", "danger");
-        return;
+        showAlert("Error: " + err.message, "danger");
       }
+    }
 
-      // Constraint 2: UNIQUE (flight_id, seat_id)
-      if (db.ticket.some(t => t.flight_id === flightId && t.seat_id === seatId)) {
-        alert("Error: That seat is already booked on this flight.");
-        return;
+    document.getElementById("bookingForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = {
+        flight_id: parseInt(document.getElementById("bookFlightId").value),
+        seat_id: parseInt(document.getElementById("bookSeatSelect").value),
+        first_name: document.getElementById("bookFirstName").value.trim(),
+        last_name: document.getElementById("bookLastName").value.trim(),
+        dob: document.getElementById("bookDob").value,
+        email: document.getElementById("bookEmail").value.trim(),
+        payment_method: document.getElementById("bookPayMethod").value,
+        confirmation_code: document.getElementById("bookConfCode").value.trim().toUpperCase()
+      };
+      try {
+        const result = await api("/bookings", "POST", body);
+        bookingModalInstance.hide();
+        showAlert(result.message, "success");
+      } catch (err) {
+        bookingModalInstance.hide();
+        showAlert("Error: " + err.message, "danger");
       }
-
-      // Find or create customer
-      let customer = db.customer.find(c => c.email.toLowerCase() === email.toLowerCase());
-      if (!customer) {
-        customer = {
-          customer_id: db.customer.length + 1,
-          first_name: firstName,
-          last_name: lastName,
-          email,
-          phone: null,
-          date_of_birth: dob
-        };
-        db.customer.push(customer);
-      }
-
-      // Find or create booking (supports shared confirmation code for group/family)
-      let booking = confCode ? db.booking.find(b => b.confirmation_code === confCode) : null;
-      if (!booking) {
-        if (!confCode) confCode = "CNF" + (100 + db.booking.length + 1);
-        booking = {
-          booking_id: db.booking.length + 1,
-          confirmation_code: confCode,
-          customer_id: customer.customer_id,
-          booking_time: new Date().toISOString().slice(0, 16).replace("T", " ")
-        };
-        db.booking.push(booking);
-      }
-
-      // Create payment record
-      db.payment.push({
-        payment_id: db.payment.length + 1,
-        booking_id: booking.booking_id,
-        amount: flight.base_price,
-        method: payMethod,
-        payment_time: new Date().toISOString().slice(0, 16).replace("T", " ")
-      });
-
-      // Create ticket record
-      const newTicketId = db.ticket.length + 1;
-      db.ticket.push({
-        ticket_id: newTicketId,
-        booking_id: booking.booking_id,
-        flight_id: flightId,
-        seat_id: seatId,
-        passenger_first_name: firstName,
-        passenger_last_name: lastName,
-        passenger_dob: dob,
-        price_paid: flight.base_price,
-        check_in_time: null,
-        checked_in_by: null
-      });
-
-      bookingModalInstance.hide();
-      refreshAllUI();
-      showAlert(`Payment approved via ${payMethod}! Ticket #${newTicketId} issued under Confirmation Code: ${confCode}`, "success");
+      await refreshAllUI();
     });
 
-    function lookupCustomerBooking() {
+    async function lookupCustomerBooking() {
       const code = document.getElementById("custLookupCode").value.trim().toUpperCase();
-      const booking = db.booking.find(b => b.confirmation_code === code);
       const container = document.getElementById("custBookingResult");
-
-      if (!booking) {
-        container.innerHTML = `<div class="alert alert-warning">No booking found for confirmation code "${code}".</div>`;
+      if (!code) {
+        container.innerHTML = `<div class="alert alert-warning">Please enter a confirmation code.</div>`;
         return;
       }
-
-      const tickets = db.ticket.filter(t => t.booking_id === booking.booking_id);
-      let html = `<ul class="list-group">`;
-      tickets.forEach(t => {
-        const flight = db.flight.find(f => f.flight_id === t.flight_id);
-        const seat = db.seat.find(s => s.seat_id === t.seat_id);
-        const checkedIn = t.check_in_time !== null;
-        html += `
-          <li class="list-group-item">
-            <strong>Ticket #${t.ticket_id}</strong> | Passenger: ${t.passenger_first_name} ${t.passenger_last_name} |
-            Flight: ${flight.flight_number} (${flight.origin_code}→${flight.destination_code}) |
-            Seat: <strong>${seat.seat_number} (${seat.seat_class})</strong> |
-            Status: <span class="badge ${checkedIn ? 'bg-success' : 'bg-secondary'}">${checkedIn ? 'Checked In (' + t.check_in_time + ')' : 'Not Checked In'}</span>
-          </li>`;
-      });
-      html += `</ul>`;
-      container.innerHTML = html;
+      try {
+        const booking = await api(`/bookings/${encodeURIComponent(code)}`);
+        let html = `<p class="mb-2">Booked by <strong>${esc(booking.first_name)} ${esc(booking.last_name)}</strong>
+                    (${esc(booking.email)}) | Total paid: <strong>$${booking.total_paid.toFixed(2)}</strong></p>
+                    <ul class="list-group">`;
+        booking.tickets.forEach(t => {
+          const checkedIn = t.check_in_time !== null;
+          html += `
+            <li class="list-group-item">
+              <strong>Ticket #${t.ticket_id}</strong> | Passenger: ${esc(t.passenger_first_name)} ${esc(t.passenger_last_name)} |
+              Flight: ${esc(t.flight_number)} (${t.origin_code}→${t.destination_code}, ${t.departure_time}, Gate ${esc(t.departure_gate || "-")}, ${t.status}) |
+              Seat: <strong>${esc(t.seat_number)} (${t.seat_class})</strong> |
+              Status: <span class="badge ${checkedIn ? 'bg-success' : 'bg-secondary'}">${checkedIn ? 'Checked In (' + t.check_in_time + ')' : 'Not Checked In'}</span>
+            </li>`;
+        });
+        html += `</ul>`;
+        container.innerHTML = html;
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-warning">${esc(err.message)}</div>`;
+      }
     }
 
-    // Staff Check-In Search
-    document.getElementById("checkinForm").addEventListener("submit", (e) => {
+    // ----------------------------- CHECK-IN DESK -----------------------------
+    document.getElementById("checkinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const q = document.getElementById("checkinQuery").value.trim().toUpperCase();
+      await runCheckinSearch();
+    });
+
+    async function runCheckinSearch() {
+      const q = document.getElementById("checkinQuery").value.trim();
       const area = document.getElementById("checkinResultArea");
-
-      const matchingTickets = db.ticket.filter(t => {
-        const booking = db.booking.find(b => b.booking_id === t.booking_id);
-        return booking.confirmation_code === q || t.passenger_last_name.toUpperCase() === q;
-      });
-
-      if (matchingTickets.length === 0) {
-        area.innerHTML = `<div class="text-danger">No matching reservations found.</div>`;
-        return;
+      if (!q) return;
+      try {
+        const tickets = await api("/checkin/search?q=" + encodeURIComponent(q));
+        if (tickets.length === 0) {
+          area.innerHTML = `<div class="text-danger">No matching reservations found.</div>`;
+          return;
+        }
+        area.innerHTML = tickets.map(t => {
+          const checkedIn = t.check_in_time !== null;
+          return `
+            <div class="border rounded p-2 mb-2 bg-light">
+              <div><strong>${esc(t.passenger_first_name)} ${esc(t.passenger_last_name)}</strong> (Code: ${esc(t.confirmation_code)}, Ticket ID: ${t.ticket_id})</div>
+              <div class="small">Flight ${esc(t.flight_number)} (${t.status}) | Seat: ${esc(t.seat_number)} | Bags: ${t.bags} | ${checkedIn ? 'Checked in at ' + t.check_in_time : 'Pending Check-In'}</div>
+              ${!checkedIn
+                ? `<button class="btn btn-sm btn-primary mt-1" onclick="markCheckedIn(${t.ticket_id})">Confirm Check-In</button>`
+                : `<span class="badge bg-success mt-1">Checked In (Agent #${t.checked_in_by})</span>`}
+            </div>`;
+        }).join("");
+      } catch (err) {
+        area.innerHTML = `<div class="text-danger">${esc(err.message)}</div>`;
       }
+    }
 
-      area.innerHTML = "";
-      matchingTickets.forEach(t => {
-        const booking = db.booking.find(b => b.booking_id === t.booking_id);
-        const flight = db.flight.find(f => f.flight_id === t.flight_id);
-        const seat = db.seat.find(s => s.seat_id === t.seat_id);
-        const checkedIn = t.check_in_time !== null;
-
-        area.innerHTML += `
-          <div class="border rounded p-2 mb-2 bg-light">
-            <div><strong>${t.passenger_first_name} ${t.passenger_last_name}</strong> (Code: ${booking.confirmation_code}, Ticket ID: ${t.ticket_id})</div>
-            <div class="small">Flight ${flight.flight_number} | Seat: ${seat.seat_number} | ${checkedIn ? 'Checked in at ' + t.check_in_time : 'Pending Check-In'}</div>
-            ${!checkedIn
-              ? `<button class="btn btn-sm btn-primary mt-1" onclick="markCheckedIn(${t.ticket_id})">Confirm Check-In</button>`
-              : `<span class="badge bg-success mt-1">Checked In (Agent #${t.checked_in_by})</span>`}
-          </div>
-        `;
-      });
-    });
-
-    function markCheckedIn(ticketId) {
-      const ticket = db.ticket.find(t => t.ticket_id === ticketId);
+    async function markCheckedIn(ticketId) {
       const agentId = parseInt(document.getElementById("checkinAgentSelect").value);
-      if (ticket) {
-        ticket.check_in_time = new Date().toISOString().slice(0, 16).replace("T", " ");
-        ticket.checked_in_by = agentId;
-        showAlert(`Passenger on Ticket #${ticketId} checked in by Agent #${agentId}!`, "success");
-        document.getElementById("checkinForm").dispatchEvent(new Event("submit"));
+      try {
+        const result = await api(`/tickets/${ticketId}/checkin`, "POST", { employee_id: agentId });
+        showAlert(result.message, "success");
+      } catch (err) {
+        showAlert("Error: " + err.message, "danger");
       }
+      await runCheckinSearch();
     }
 
-    // Staff Baggage Logging (Mirrors trg_baggage_rules & ck_baggage_weight)
-    document.getElementById("baggageForm").addEventListener("submit", (e) => {
+    // ----------------------------- BAGGAGE -----------------------------
+    document.getElementById("baggageForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const ticketId = parseInt(document.getElementById("bagTicketId").value);
-      const weight = parseFloat(document.getElementById("bagWeight").value);
-      const agentId = parseInt(document.getElementById("bagAgentSelect").value);
-
-      const ticket = db.ticket.find(t => t.ticket_id === ticketId);
-      if (!ticket) {
-        showAlert(`Error: Ticket ID #${ticketId} does not exist.`, "danger");
-        return;
+      const body = {
+        ticket_id: parseInt(document.getElementById("bagTicketId").value),
+        weight_lb: parseFloat(document.getElementById("bagWeight").value),
+        employee_id: parseInt(document.getElementById("bagAgentSelect").value)
+      };
+      try {
+        const result = await api("/baggage", "POST", body);
+        document.getElementById("bagTicketId").value = "";
+        document.getElementById("bagWeight").value = "";
+        showAlert(result.message, result.overweight ? "warning" : "success");
+        await Promise.all([renderLuggageTable(), renderAnalytics()]);
+      } catch (err) {
+        showAlert("Error: " + err.message, "danger");
       }
-
-      // Trigger Rule 1: Must be checked in before bags are accepted
-      if (ticket.check_in_time === null) {
-        showAlert("Database Trigger Error: Passenger must be checked in before bags are accepted.", "danger");
-        return;
-      }
-
-      // Check Constraint: weight_lb > 0 AND weight_lb <= 100
-      if (weight <= 0 || weight > 100) {
-        showAlert("Constraint Error: Bag weight must be greater than 0 and at most 100 lbs.", "danger");
-        return;
-      }
-
-      // Trigger Rule 2: Maximum 2 bags per ticket
-      const existingBags = db.baggage.filter(b => b.ticket_id === ticketId);
-      if (existingBags.length >= 2) {
-        showAlert(`Database Trigger Error: Maximum of 2 checked bags allowed per ticket (Ticket #${ticketId}).`, "danger");
-        return;
-      }
-
-      const newBagId = db.baggage.length + 1;
-      const tagNumber = "TAG" + String(newBagId).padStart(7, "0");
-
-      db.baggage.push({
-        bag_id: newBagId,
-        ticket_id: ticketId,
-        tag_number: tagNumber,
-        weight_lb: weight,
-        handled_by: agentId
-      });
-
-      document.getElementById("baggageForm").reset();
-      refreshAllUI();
-      const isOverweight = weight > 50;
-      showAlert(
-        `Bag Tag ${tagNumber} issued (${weight.toFixed(1)} lbs). ${isOverweight ? "OVERWEIGHT (>50 lbs)." : "Standard weight."}`,
-        isOverweight ? "warning" : "success"
-      );
     });
 
-    function renderLuggageTable() {
-      const tbody = document.getElementById("luggageTableBody");
-      tbody.innerHTML = "";
-      db.baggage.forEach(b => {
-        const isOverweight = b.weight_lb > 50;
-        tbody.innerHTML += `
-          <tr>
-            <td><code>${b.tag_number}</code></td>
-            <td>${b.ticket_id}</td>
-            <td>${b.weight_lb.toFixed(1)} lbs</td>
-            <td>Agent #${b.handled_by}</td>
-            <td>${isOverweight ? '<span class="badge bg-danger">Yes (>50 lb)</span>' : 'No'}</td>
-          </tr>
-        `;
-      });
+    async function renderLuggageTable() {
+      const bags = await api("/baggage");
+      document.getElementById("luggageTableBody").innerHTML = bags.map(b => `
+        <tr>
+          <td><code>${esc(b.tag_number)}</code></td>
+          <td>${b.ticket_id}</td>
+          <td>${Number(b.weight_lb).toFixed(1)} lbs</td>
+          <td>Agent #${b.handled_by}</td>
+          <td>${b.overweight ? '<span class="badge bg-danger">Yes (>50 lb)</span>' : 'No'}</td>
+        </tr>`).join("");
     }
 
-    // Flight Dispatcher Operations
+    // ----------------------------- DISPATCHER -----------------------------
     function populateOpsFlightSelect() {
-      const sel = document.getElementById("opsFlightSelect");
-      sel.innerHTML = "";
-      db.flight.forEach(f => {
-        sel.innerHTML += `<option value="${f.flight_id}">${f.flight_number} (${f.origin_code} -> ${f.destination_code}) - Currently ${f.status}</option>`;
-      });
+      setOptions("opsFlightSelect", allFlights.map(f =>
+        `<option value="${f.flight_id}">${esc(f.flight_number)} (${f.origin_code} -> ${f.destination_code}) - Currently ${f.status}</option>`
+      ).join(""));
       fillOpsInputs();
     }
 
@@ -820,7 +710,7 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
 
     function fillOpsInputs() {
       const id = parseInt(document.getElementById("opsFlightSelect").value);
-      const f = db.flight.find(fl => fl.flight_id === id);
+      const f = allFlights.find(fl => fl.flight_id === id);
       if (f) {
         document.getElementById("opsDepGate").value = f.departure_gate || "";
         document.getElementById("opsArrGate").value = f.arrival_gate || "";
@@ -829,75 +719,99 @@ GROUP BY f.flight_id, f.flight_number, f.origin_code, f.destination_code;</pre>
       }
     }
 
-    document.getElementById("opsUpdateForm").addEventListener("submit", (e) => {
+    document.getElementById("opsUpdateForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = parseInt(document.getElementById("opsFlightSelect").value);
-      const dispatcherId = parseInt(document.getElementById("opsDispatcherSelect").value);
-      const f = db.flight.find(fl => fl.flight_id === id);
-      if (f) {
-        f.departure_gate = document.getElementById("opsDepGate").value.trim().toUpperCase();
-        f.arrival_gate = document.getElementById("opsArrGate").value.trim().toUpperCase();
-        f.departure_time = document.getElementById("opsDepTime").value.trim();
-        f.status = document.getElementById("opsStatus").value;
-        f.updated_by = dispatcherId;
-        refreshAllUI();
-        showAlert(`Flight ${f.flight_number} updated by Dispatcher #${dispatcherId}: Gates ${f.departure_gate}/${f.arrival_gate}, Status: ${f.status}.`, "success");
+      const body = {
+        employee_id: parseInt(document.getElementById("opsDispatcherSelect").value),
+        departure_gate: document.getElementById("opsDepGate").value.trim().toUpperCase(),
+        arrival_gate: document.getElementById("opsArrGate").value.trim().toUpperCase(),
+        departure_time: document.getElementById("opsDepTime").value.trim(),
+        status: document.getElementById("opsStatus").value
+      };
+      try {
+        const result = await api(`/flights/${id}`, "PUT", body);
+        showAlert(result.message, "success");
+      } catch (err) {
+        showAlert("Error: " + err.message, "danger");
       }
+      await refreshAllUI();
     });
 
-    // Admin: Add Airport
-    document.getElementById("adminAirportForm").addEventListener("submit", (e) => {
+    // ----------------------------- ADMIN -----------------------------
+    document.getElementById("adminAirportForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const code = document.getElementById("newAirportCode").value.trim().toUpperCase();
-      const name = document.getElementById("newAirportName").value.trim();
-      const city = document.getElementById("newAirportCity").value.trim();
-      const country = document.getElementById("newAirportCountry").value.trim();
-
-      if (db.airport.some(a => a.airport_code === code)) {
-        showAlert(`Error: Airport code ${code} already exists in the airport table.`, "danger");
-        return;
+      const body = {
+        airport_code: document.getElementById("newAirportCode").value.trim().toUpperCase(),
+        name: document.getElementById("newAirportName").value.trim(),
+        city: document.getElementById("newAirportCity").value.trim(),
+        country: document.getElementById("newAirportCountry").value.trim()
+      };
+      try {
+        const result = await api("/airports", "POST", body);
+        document.getElementById("adminAirportForm").reset();
+        showAlert(result.message, "success");
+        await Promise.all([populateAirportDropdowns(), renderAnalytics()]);
+      } catch (err) {
+        showAlert("Error: " + err.message, "danger");
       }
-
-      db.airport.push({ airport_code: code, name, city, country });
-      document.getElementById("adminAirportForm").reset();
-      refreshAllUI();
-      showAlert(`Airport ${code} (${city}, ${country}) added to airport table.`, "success");
     });
 
-    // Render Aggregating & Grouping Reports + 10-Table Summary
-    function renderAnalytics() {
-      const tbody = document.getElementById("analyticsTableBody");
-      tbody.innerHTML = "";
+    // ----------------------------- REPORTS -----------------------------
+    async function renderAnalytics() {
+      const report = await api("/reports/flight_summary");
+      document.getElementById("summarySql").textContent = report.sql;
+      document.getElementById("analyticsTableBody").innerHTML = report.rows.map(r => `
+        <tr>
+          <td>${esc(r.flight_number)}</td>
+          <td>${r.origin_code} → ${r.destination_code}</td>
+          <td>${r.tickets_sold}</td>
+          <td>$${Number(r.total_revenue).toFixed(2)}</td>
+          <td>${Number(r.total_baggage_lb).toFixed(1)} lbs</td>
+        </tr>`).join("");
 
-      db.flight.forEach(f => {
-        const flightTickets = db.ticket.filter(t => t.flight_id === f.flight_id);
-        const ticketIds = flightTickets.map(t => t.ticket_id);
-        const flightBags = db.baggage.filter(b => ticketIds.includes(b.ticket_id));
-
-        const soldCount = flightTickets.length;
-        const revenue = flightTickets.reduce((sum, t) => sum + t.price_paid, 0);
-        const totalWeight = flightBags.reduce((sum, b) => sum + b.weight_lb, 0);
-
-        tbody.innerHTML += `
-          <tr>
-            <td>${f.flight_number}</td>
-            <td>${f.origin_code} → ${f.destination_code}</td>
-            <td>${soldCount}</td>
-            <td>$${revenue.toFixed(2)}</td>
-            <td>${totalWeight.toFixed(1)} lbs</td>
-          </tr>
-        `;
-      });
-
-      const statsDiv = document.getElementById("dbSummaryStats");
-      statsDiv.innerHTML = Object.keys(db).map(table => `
+      const tables = await api("/tables");
+      document.getElementById("dbSummaryStats").innerHTML = tables.map(t => `
         <div class="col-md-3 col-6">
           <div class="border rounded p-2 bg-light">
-            <div class="fw-bold"><code>${table}</code></div>
-            <div class="text-primary fs-5">${db[table].length} rows</div>
+            <div class="fw-bold"><code>${t.table}</code></div>
+            <div class="text-primary fs-5">${t.rows} rows</div>
           </div>
-        </div>
-      `).join("");
+        </div>`).join("");
+    }
+
+    async function loadReportList() {
+      try {
+        const reports = await api("/reports");
+        document.getElementById("reportSelect").innerHTML = reports
+          .filter(r => r.key !== "flight_summary")
+          .map(r => `<option value="${r.key}">${esc(r.title)}</option>`).join("");
+        runSelectedReport();
+      } catch (err) {
+        showAlert("Could not load the report list: " + err.message, "danger");
+      }
+    }
+
+    async function runSelectedReport() {
+      const key = document.getElementById("reportSelect").value;
+      if (!key) return;
+      const area = document.getElementById("reportResult");
+      try {
+        const report = await api(`/reports/${key}`);
+        document.getElementById("reportSql").textContent = report.sql;
+        if (report.rows.length === 0) {
+          area.innerHTML = `<p class="text-muted small">This query returned no rows.</p>`;
+          return;
+        }
+        const cols = Object.keys(report.rows[0]);
+        area.innerHTML = `
+          <table class="table table-bordered table-sm">
+            <thead class="table-light"><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+            <tbody>${report.rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table>`;
+      } catch (err) {
+        area.innerHTML = `<div class="text-danger">${esc(err.message)}</div>`;
+      }
     }
   </script>
 </body>
