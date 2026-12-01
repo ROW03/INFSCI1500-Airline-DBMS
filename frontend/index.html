@@ -424,7 +424,7 @@
     // Escape text before putting it inside HTML
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, c =>
-        ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[c]));
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
     document.addEventListener("DOMContentLoaded", async () => {
