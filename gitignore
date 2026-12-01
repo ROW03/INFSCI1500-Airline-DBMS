@@ -1,0 +1,13 @@
+# Python virtual environment and cache files (installed dependencies / build artifacts)
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Local config file with the MySQL password - never commit this
+.env
+
+# Mac and IDE files
+.DS_Store
+.idea/
+.vscode/
