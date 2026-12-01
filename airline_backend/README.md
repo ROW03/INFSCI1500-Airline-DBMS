@@ -1,8 +1,6 @@
-# Airline backend — Carly schema integration
+# Airline backend — Schema integration
 
 This revision replaces Avishi's earlier reference-schema backend. It uses the ten singular table names and columns in Carly's supplied report, plus the documented integrity patch in `sql/integrity_fixes.sql`. It includes a Flask/MySQL backend, a demonstration page, SQL reports, automated tests, and report Sections 6 and 7.
-
-Start with this README. Roger's final frontend has not been supplied or connected here, and no connection has been made to Carly's actual computer/database. Verification uses the SQL she supplied, on a separate MySQL server.
 
 ## What changed
 
