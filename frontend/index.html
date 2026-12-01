@@ -422,10 +422,11 @@
     }
 
     // Escape text before putting it inside HTML
-     function esc(value) {
-     const map = { 38: "&", 60: "<", 62: ">", 34: """, 39: "'" };
-     return String(value ?? "").replace(/[&<>"']/g, c => map[c.charCodeAt(0)]);
-    }  
+    function esc(value) {
+      const a = "\x26";
+      const map = { 38: a + "amp;", 60: a + "lt;", 62: a + "gt;", 34: a + "quot;", 39: a + "#39;" };
+      return String(value ?? "").replace(/[&<>"']/g, c => map[c.charCodeAt(0)]);
+    }
 
     document.addEventListener("DOMContentLoaded", async () => {
       bookingModalInstance = new bootstrap.Modal(document.getElementById("bookingModal"));
